@@ -21,7 +21,10 @@ const routes = {
   "/facebook/download": facebook,
   "/capcut/download": capcut,
   "/twitter/download": twitter,
-  "/threads/download": threads
+  "/threads/download": threads,
+  "/mediafire/download": mediafire,
+  "/snackvideo/download": snackvideo,
+  "/soundcloud/download": soundcloud
 };
 
 const server = http.createServer(async (req, res) => {

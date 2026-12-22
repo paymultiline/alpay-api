@@ -24,6 +24,9 @@ async function fromFx(id) {
     signal: AbortSignal.timeout(15000)
   });
   const json = await res.json().catch(() => null);
+  if (json?.message === "PRIVATE_TWEET") {
+    throw fail400("Tweet ini privat (akunnya dikunci), tidak bisa diunduh", 403);
+  }
   if (!res.ok || !json?.tweet) {
     throw fail400(`Gagal mengambil tweet: ${json?.message || "HTTP " + res.status}`, res.status === 404 ? 404 : 502);
   }

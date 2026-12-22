@@ -5,6 +5,7 @@ import instagram from "./api/instagram/download.js";
 import pinterest from "./api/pinterest/download.js";
 import spotify from "./api/spotify/download.js";
 import facebook from "./api/facebook/download.js";
+import capcut from "./api/capcut/download.js";
 
 const routes = {
   "/youtube/download": youtube,
@@ -12,7 +13,8 @@ const routes = {
   "/instagram/download": instagram,
   "/pinterest/download": pinterest,
   "/spotify/download": spotify,
-  "/facebook/download": facebook
+  "/facebook/download": facebook,
+  "/capcut/download": capcut
 };
 
 const server = http.createServer(async (req, res) => {

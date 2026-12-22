@@ -34,6 +34,45 @@ async function videoResult(url) {
   return { type: "video", url, hls: null };
 }
 
+// Data pin dari endpoint internal Pinterest (cara yang juga dipakai yt-dlp)
+async function pinData(id) {
+  const data = JSON.stringify({ options: { id, field_set_key: "unauth_react_main_pin" } });
+  try {
+    const r = await get(`https://www.pinterest.com/resource/PinResource/get/?data=${encodeURIComponent(data)}`, {
+      headers: {
+        "user-agent": UA,
+        "accept": "application/json",
+        "x-requested-with": "XMLHttpRequest",
+        "x-pinterest-pws-handler": "www/pin/[id].js"
+      }
+    });
+    if (!r.ok) return null;
+    return (await r.json())?.resource_response?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+// Video bisa ada di pin biasa, story pin, atau carousel
+function findVideos(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.video_list) out.push(Object.values(node.video_list).filter((v) => v?.url));
+  else Object.values(node).forEach((v) => findVideos(v, out));
+  return out;
+}
+
+async function fromPin(d) {
+  const title = d.title || d.grid_title || "";
+  const thumbnail = d.images?.orig?.url || null;
+  const list = findVideos([d.videos, d.story_pin_data, d.carousel_data])[0];
+  if (list?.length) {
+    const mp4 = list.filter((v) => /\.mp4($|\?)/i.test(v.url)).sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+    const item = await videoResult(mp4?.url || list[0].url);
+    return { title, ...item, thumbnail };
+  }
+  return thumbnail ? { title, type: "photo", url: thumbnail, thumbnail } : null;
+}
+
 async function extract(input) {
   const u = new URL(input);
 
@@ -46,6 +85,14 @@ async function extract(input) {
   if (!isPinHost(new URL(res.url || input).hostname)) {
     throw Object.assign(new Error("Link mengarah ke luar Pinterest"), { code: 400 });
   }
+  const id = new URL(res.url || input).pathname.match(/\/pin\/(?:[^/]*--)?(\d+)/)?.[1];
+  if (id) {
+    const d = await pinData(id);
+    const item = d && (await fromPin(d));
+    if (item) return item;
+  }
+
+  // Cadangan: baca HTML halaman
   const html = await res.text();
   const title = meta(html, "og:title") || "";
 

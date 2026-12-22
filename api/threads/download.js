@@ -47,8 +47,13 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(15000)
     });
     if (!response.ok) return fail(502, `Threads HTTP ${response.status}`);
-    const media = parseEmbed(await response.text());
-    if (!media.length) return fail(404, "Foto atau video tidak ditemukan di post ini");
+    const html = await response.text();
+    const media = parseEmbed(html);
+    if (!media.length) {
+      return res.status(404).json({ status: false, creator: "Alpay API", code: 404, input, result: null,
+        error: "Foto atau video tidak ditemukan di post ini",
+        debug: { url: response.url, panjang: html.length, judul: html.match(/<title[^>]*>([^<]{0,120})/i)?.[1] || null } });
+    }
 
     return res.status(200).json({
       status: true,

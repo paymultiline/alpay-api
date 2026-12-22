@@ -7,6 +7,7 @@ import spotify from "./api/spotify/download.js";
 import facebook from "./api/facebook/download.js";
 import capcut from "./api/capcut/download.js";
 import twitter from "./api/twitter/download.js";
+import threads from "./api/threads/download.js";
 
 const routes = {
   "/youtube/download": youtube,
@@ -16,7 +17,8 @@ const routes = {
   "/spotify/download": spotify,
   "/facebook/download": facebook,
   "/capcut/download": capcut,
-  "/twitter/download": twitter
+  "/twitter/download": twitter,
+  "/threads/download": threads
 };
 
 const server = http.createServer(async (req, res) => {

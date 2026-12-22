@@ -4,13 +4,15 @@ import tiktok from "./api/tiktok/download.js";
 import instagram from "./api/instagram/download.js";
 import pinterest from "./api/pinterest/download.js";
 import spotify from "./api/spotify/download.js";
+import facebook from "./api/facebook/download.js";
 
 const routes = {
   "/youtube/download": youtube,
   "/tiktok/download": tiktok,
   "/instagram/download": instagram,
   "/pinterest/download": pinterest,
-  "/spotify/download": spotify
+  "/spotify/download": spotify,
+  "/facebook/download": facebook
 };
 
 const server = http.createServer(async (req, res) => {

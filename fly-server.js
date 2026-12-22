@@ -11,6 +11,9 @@ import threads from "./api/threads/download.js";
 import mediafire from "./api/mediafire/download.js";
 import snackvideo from "./api/snackvideo/download.js";
 import soundcloud from "./api/soundcloud/download.js";
+import { readFileSync } from "node:fs";
+
+const page = readFileSync(new URL("./public/index.html", import.meta.url));
 
 const routes = {
   "/youtube/download": youtube,
@@ -28,7 +31,14 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, "http://localhost");
+  // Alamat aneh (mis. "//") tidak boleh mematikan server
+  let u;
+  try {
+    u = new URL("http://localhost" + req.url);
+  } catch {
+    res.statusCode = 400;
+    return res.end("Permintaan tidak valid");
+  }
 
   // Samakan bentuk req/res dengan function Vercel
   req.query = Object.fromEntries(u.searchParams);
@@ -39,7 +49,8 @@ const server = http.createServer(async (req, res) => {
   };
 
   if (u.pathname === "/") {
-    return res.status(200).json({ status: true, creator: "Alpay API", endpoints: Object.keys(routes) });
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(page);
   }
   const handler = routes[u.pathname];
   if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });

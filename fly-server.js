@@ -8,6 +8,12 @@ import facebook from "./api/facebook/download.js";
 import capcut from "./api/capcut/download.js";
 import twitter from "./api/twitter/download.js";
 import threads from "./api/threads/download.js";
+import mediafire from "./api/mediafire/download.js";
+import snackvideo from "./api/snackvideo/download.js";
+import soundcloud from "./api/soundcloud/download.js";
+import { readFileSync } from "node:fs";
+
+const page = readFileSync(new URL("./public/index.html", import.meta.url));
 
 const routes = {
   "/youtube/download": youtube,
@@ -18,7 +24,10 @@ const routes = {
   "/facebook/download": facebook,
   "/capcut/download": capcut,
   "/twitter/download": twitter,
-  "/threads/download": threads
+  "/threads/download": threads,
+  "/mediafire/download": mediafire,
+  "/snackvideo/download": snackvideo,
+  "/soundcloud/download": soundcloud
 };
 
 const server = http.createServer(async (req, res) => {
@@ -33,7 +42,8 @@ const server = http.createServer(async (req, res) => {
   };
 
   if (u.pathname === "/") {
-    return res.status(200).json({ status: true, creator: "Alpay API", endpoints: Object.keys(routes) });
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(page);
   }
   const handler = routes[u.pathname];
   if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });

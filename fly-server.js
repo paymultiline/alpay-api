@@ -1,0 +1,37 @@
+import http from "node:http";
+import youtube from "./api/youtube/download.js";
+import tiktok from "./api/tiktok/download.js";
+import instagram from "./api/instagram/download.js";
+
+const routes = {
+  "/youtube/download": youtube,
+  "/tiktok/download": tiktok,
+  "/instagram/download": instagram
+};
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://localhost");
+
+  // Samakan bentuk req/res dengan function Vercel
+  req.query = Object.fromEntries(u.searchParams);
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (body) => {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify(body));
+  };
+
+  if (u.pathname === "/") {
+    return res.status(200).json({ status: true, creator: "Alpay API", endpoints: Object.keys(routes) });
+  }
+  const handler = routes[u.pathname];
+  if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
+
+  try {
+    await handler(req, res);
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) res.status(500).json({ status: false, code: 500, error: "Kesalahan server" });
+  }
+});
+
+server.listen(process.env.PORT || 8080, "0.0.0.0", () => console.log("Alpay API jalan"));

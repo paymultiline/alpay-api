@@ -1,4 +1,5 @@
-
+// Diadaptasi dari "SpotiDown Downloader" oleh Rin imup
+// https://whatsapp.com/channel/0029Vb8SClgHQbRwhvyMDo0m
 const BASE = "https://spotidown.app";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
@@ -96,6 +97,7 @@ function links(html) {
       continue;
     }
     if (/(^|\.)spotify\.com$/.test(u.hostname)) continue;
+    if (u.pathname === "/premium.html") continue;
     if (u.hostname === "spotidown.app" && u.pathname === "/") continue;
     found.set(u.href, { label: textOf(m[2]) || "Download", url: u.href });
   }

@@ -1,0 +1,12 @@
+{
+  "functions": {
+    "api/youtube/download.js": { "maxDuration": 60 },
+    "api/tiktok/download.js": { "maxDuration": 30 },
+    "api/instagram/download.js": { "maxDuration": 45 }
+  },
+  "rewrites": [
+    { "source": "/youtube/download", "destination": "/api/youtube/download" },
+    { "source": "/tiktok/download", "destination": "/api/tiktok/download" },
+    { "source": "/instagram/download", "destination": "/api/instagram/download" }
+  ]
+}

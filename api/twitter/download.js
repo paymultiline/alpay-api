@@ -17,6 +17,43 @@ async function getTweet(id) {
   return data;
 }
 
+// Cadangan: FxTwitter, layanan publik pihak ketiga
+async function fromFx(id) {
+  const res = await fetch(`https://api.fxtwitter.com/status/${id}`, {
+    headers: { "user-agent": "AlpayAPI/1.0", "accept": "application/json" },
+    signal: AbortSignal.timeout(15000)
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.tweet) {
+    throw fail400(`Gagal mengambil tweet: ${json?.message || "HTTP " + res.status}`, res.status === 404 ? 404 : 502);
+  }
+  const t = json.tweet;
+  return {
+    text: t.text || "",
+    author: { username: t.author?.screen_name, name: t.author?.name },
+    media: (t.media?.all || []).map((m) => ({
+      type: m.type,
+      url: m.url,
+      thumbnail: m.thumbnail_url || m.url
+    }))
+  };
+}
+
+// Coba endpoint resmi dulu, kalau ditolak pakai cadangan
+async function lookup(id) {
+  try {
+    const t = await getTweet(id);
+    return {
+      text: t.text || "",
+      author: { username: t.user?.screen_name, name: t.user?.name },
+      media: (t.mediaDetails || []).map(toMedia)
+    };
+  } catch (err) {
+    console.error("syndication gagal:", err.message);
+    return fromFx(id);
+  }
+}
+
 function toMedia(m) {
   if (m.type === "photo") {
     return { type: "photo", url: `${m.media_url_https}?name=orig`, thumbnail: m.media_url_https };
@@ -57,8 +94,7 @@ export default async function handler(req, res) {
   if (!id) return fail(400, "Gunakan link tweet: https://x.com/user/status/...");
 
   try {
-    const tweet = await getTweet(id);
-    const media = (tweet.mediaDetails || []).map(toMedia);
+    const { text, author, media } = await lookup(id);
     if (!media.length) return fail(404, "Tweet ini tidak punya foto atau video");
 
     return res.status(200).json({
@@ -68,8 +104,8 @@ export default async function handler(req, res) {
       input,
       result: [{
         id,
-        text: tweet.text || "",
-        author: { username: tweet.user?.screen_name, name: tweet.user?.name },
+        text,
+        author,
         total: media.length,
         media
       }]

@@ -45,6 +45,12 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(body));
   };
 
+  // Health check
+  if (u.pathname === "/health") {
+    return res.status(200).json({ status: true, uptime: process.uptime() });
+  }
+
+  // Root -> daftar endpoint
   if (u.pathname === "/") {
     return res.status(200).json({
       status: true,
@@ -55,7 +61,11 @@ const server = http.createServer(async (req, res) => {
 
   const handler = routes[u.pathname];
   if (!handler) {
-    return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
+    return res.status(404).json({
+      status: false,
+      code: 404,
+      error: "Endpoint tidak ditemukan"
+    });
   }
 
   try {
@@ -63,9 +73,16 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     console.error(err);
     if (!res.headersSent) {
-      res.status(500).json({ status: false, code: 500, error: "Kesalahan server" });
+      res.status(500).json({
+        status: false,
+        code: 500,
+        error: "Kesalahan server"
+      });
     }
   }
 });
 
-server.listen(process.env.PORT || 8080, "0.0.0.0", () => console.log("Alpay API jalan"));
+const PORT = process.env.PORT || 8080;
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Alpay API jalan di port ${PORT}`);
+});

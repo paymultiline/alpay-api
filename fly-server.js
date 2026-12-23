@@ -4,6 +4,7 @@ import tiktok from "./api/tiktok/download.js";
 import tiktokSearch from "./api/tiktok/search.js";
 import instagram from "./api/instagram/download.js";
 import pinterest from "./api/pinterest/download.js";
+import pinterestSearch from "./api/pinterest/search.js";
 import spotify from "./api/spotify/download.js";
 import facebook from "./api/facebook/download.js";
 import capcut from "./api/capcut/download.js";
@@ -20,6 +21,7 @@ const routes = {
   "/tiktok/search": tiktokSearch,
   "/instagram/download": instagram,
   "/pinterest/download": pinterest,
+  "/pinterest/search": pinterestSearch,
   "/spotify/download": spotify,
   "/facebook/download": facebook,
   "/capcut/download": capcut,

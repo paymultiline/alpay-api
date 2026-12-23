@@ -1,12 +1,6 @@
 app = "alpay-api"
 primary_region = "sin"
 
-[build]
-  dockerfile = "Dockerfile"
-
-[env]
-  PORT = "8080"
-
 [http_service]
   internal_port = 8080
   force_https = true
@@ -15,5 +9,6 @@ primary_region = "sin"
   min_machines_running = 0
 
 [[vm]]
-  size = "shared-cpu-1x"
   memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

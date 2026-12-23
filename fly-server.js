@@ -1,6 +1,7 @@
 import http from "node:http";
 import youtube from "./api/youtube/download.js";
 import tiktok from "./api/tiktok/download.js";
+import tiktokSearch from "./api/tiktok/search.js";
 import instagram from "./api/instagram/download.js";
 import pinterest from "./api/pinterest/download.js";
 import spotify from "./api/spotify/download.js";
@@ -11,7 +12,6 @@ import threads from "./api/threads/download.js";
 import mediafire from "./api/mediafire/download.js";
 import snackvideo from "./api/snackvideo/download.js";
 import soundcloud from "./api/soundcloud/download.js";
-import tiktokSearch from "./api/tiktok/search.js";
 
 const routes = {
   "/youtube/download": youtube,
@@ -30,7 +30,6 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
-  // Alamat aneh (mis. "//") tidak boleh mematikan server
   let u;
   try {
     u = new URL("http://localhost" + req.url);
@@ -39,7 +38,6 @@ const server = http.createServer(async (req, res) => {
     return res.end("Permintaan tidak valid");
   }
 
-  // Samakan bentuk req/res dengan function Vercel
   req.query = Object.fromEntries(u.searchParams);
   res.status = (code) => { res.statusCode = code; return res; };
   res.json = (body) => {
@@ -56,13 +54,17 @@ const server = http.createServer(async (req, res) => {
   }
 
   const handler = routes[u.pathname];
-  if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
+  if (!handler) {
+    return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
+  }
 
   try {
     await handler(req, res);
   } catch (err) {
     console.error(err);
-    if (!res.headersSent) res.status(500).json({ status: false, code: 500, error: "Kesalahan server" });
+    if (!res.headersSent) {
+      res.status(500).json({ status: false, code: 500, error: "Kesalahan server" });
+    }
   }
 });
 

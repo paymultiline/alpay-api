@@ -19,6 +19,61 @@ function parseEmbed(html) {
   return [...media.values()];
 }
 
+// Cari objek post yang kodenya cocok di dalam data JSON halaman
+function findPost(node, code) {
+  if (!node || typeof node !== "object") return null;
+  if (node.code === code && (node.image_versions2 || node.video_versions || node.carousel_media)) return node;
+  for (const v of Object.values(node)) {
+    const hit = findPost(v, code);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function postMedia(post) {
+  const list = post.carousel_media?.length ? post.carousel_media
+    : post.text_post_app_info?.linked_inline_media ? [post.text_post_app_info.linked_inline_media]
+    : [post];
+  return list.map((m) => {
+    const video = m.video_versions?.[0]?.url;
+    const image = m.image_versions2?.candidates?.[0]?.url;
+    if (video) return { type: "video", url: video, thumbnail: image || null };
+    return image ? { type: "photo", url: image } : null;
+  }).filter(Boolean);
+}
+
+async function fromPage(username, code, info) {
+  const response = await fetch(`https://www.threads.com/${username}/post/${code}`, {
+    headers: {
+      "user-agent": UA,
+      "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "accept-language": "en-US,en;q=0.9",
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-dest": "document",
+      "sec-fetch-site": "none",
+      "sec-fetch-user": "?1",
+      "upgrade-insecure-requests": "1"
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+  const html = await response.text();
+  Object.assign(info, {
+    halaman: response.url,
+    status: response.status,
+    ukuran: html.length,
+    adaVideo: html.includes('"video_versions"'),
+    adaFoto: html.includes('"image_versions2"')
+  });
+  for (const m of html.matchAll(/<script type="application\/json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    if (!m[1].includes(code)) continue;
+    try {
+      const post = findPost(JSON.parse(m[1]), code);
+      if (post) return postMedia(post);
+    } catch {}
+  }
+  return [];
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -48,11 +103,13 @@ export default async function handler(req, res) {
     });
     if (!response.ok) return fail(502, `Threads HTTP ${response.status}`);
     const html = await response.text();
-    const media = parseEmbed(html);
+    let media = parseEmbed(html);
+    const info = {};
+    if (!media.length) media = await fromPage(username, code, info);
     if (!media.length) {
       return res.status(404).json({ status: false, creator: "Alpay API", code: 404, input, result: null,
         error: "Foto atau video tidak ditemukan di post ini",
-        debug: { url: response.url, panjang: html.length, judul: html.match(/<title[^>]*>([^<]{0,120})/i)?.[1] || null } });
+        debug: { url: response.url, panjang: html.length, judul: html.match(/<title[^>]*>([^<]{0,120})/i)?.[1] || null, post: info } });
     }
 
     return res.status(200).json({

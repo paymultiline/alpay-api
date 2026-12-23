@@ -11,9 +11,6 @@ import threads from "./api/threads/download.js";
 import mediafire from "./api/mediafire/download.js";
 import snackvideo from "./api/snackvideo/download.js";
 import soundcloud from "./api/soundcloud/download.js";
-import { readFileSync } from "node:fs";
-
-const page = readFileSync(new URL("./public/index.html", import.meta.url));
 
 const routes = {
   "/youtube/download": youtube,
@@ -49,9 +46,13 @@ const server = http.createServer(async (req, res) => {
   };
 
   if (u.pathname === "/") {
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    return res.end(page);
+    return res.status(200).json({
+      status: true,
+      message: "Alpay API jalan",
+      endpoints: Object.keys(routes)
+    });
   }
+
   const handler = routes[u.pathname];
   if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
 

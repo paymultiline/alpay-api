@@ -45,12 +45,12 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(body));
   };
 
-  // Health check
+  // Health check (sering dipakai Fly.io untuk liveness)
   if (u.pathname === "/health") {
     return res.status(200).json({ status: true, uptime: process.uptime() });
   }
 
-  // Root -> daftar endpoint
+  // Root: tampilkan daftar endpoint
   if (u.pathname === "/") {
     return res.status(200).json({
       status: true,

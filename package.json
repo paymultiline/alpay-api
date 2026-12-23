@@ -11,6 +11,6 @@
     "start": "node fly-server.js"
   },
   "dependencies": {
-    "undici": "^7.0.0"
+    "tiksave-api": "^1.0.0"
   }
 }

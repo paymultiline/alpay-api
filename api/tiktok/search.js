@@ -1,4 +1,5 @@
-import { TikSaveClient } from "tiksave-api";
+const TIKSAVE_URL = process.env.TIKSAVE_API_URL || "";
+const TIKSAVE_KEY = process.env.TIKSAVE_API_KEY || "";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -24,49 +25,57 @@ export default async function handler(req, res) {
     });
   }
 
+  if (!TIKSAVE_URL) {
+    return send(500, {
+      result: [],
+      error: "TIKSAVE_API_URL belum di-set di Fly.io secrets"
+    });
+  }
+
   try {
-    // Inisialisasi client. Mode free (tanpa API key) akan memakai kuota harian per IP.
-    const client = new TikSaveClient();
+    const url = new URL(TIKSAVE_URL);
+    url.searchParams.set("q", q);
+    url.searchParams.set("count", String(count));
+    url.searchParams.set("cursor", String(cursor));
 
-    // Jalankan pencarian video & foto secara paralel.
-    // Gunakan .catch agar jika salah satu gagal (mis. kuota), yang lain tetap tampil.
-    const [videoRes, photoRes] = await Promise.all([
-      client.searchVideo(q, { count, cursor }).catch((e) => {
-        console.error("searchVideo:", e?.message);
-        return { data: [] };
-      }),
-      client.searchPhoto(q, { count, cursor }).catch((e) => {
-        console.error("searchPhoto:", e?.message);
-        return { data: [] };
-      })
-    ]);
+    const headers = { Accept: "application/json" };
+    if (TIKSAVE_KEY) headers["Authorization"] = `Bearer ${TIKSAVE_KEY}`;
 
-    const videoItems = videoRes?.data || [];
-    const photoItems = photoRes?.data || [];
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(20000)
+    });
 
-    // Gabungkan hasil. (Jika ingin memisahkan, tambahkan field "source".)
-    const combined = [...videoItems, ...photoItems].slice(0, count);
+    const json = await response.json().catch(() => null);
 
-    // Mapping ke format respons Alpay API yang konsisten.
-    // Catatan: nama field di bawah mengikuti struktur umum TikSave.
-    // Jika ada perbedaan setelah uji coba, sesuaikan nama properti (mis. video_id, play, dll).
-    const result = combined.map((v) => {
+    if (!response.ok || !json) {
+      return send(502, {
+        result: [],
+        error: json?.error || json?.message || `HTTP ${response.status}`
+      });
+    }
+
+    const raw = Array.isArray(json)
+      ? json
+      : json.data || json.result || json.videos || [];
+
+    const result = raw.slice(0, count).map((v) => {
       const images = Array.isArray(v.images) ? v.images.filter(Boolean) : [];
       const isPhoto = images.length > 0;
 
       return {
-        id: v.video_id || v.id || null,
+        id: v.id || v.video_id || null,
         type: isPhoto ? "photo" : "video",
         title: v.title || v.desc || "",
         author: {
-          nickname: v.author?.nickname || null,
-          unique_id: v.author?.unique_id || v.author?.uniqueId || null,
-          avatar: v.author?.avatar || v.author?.avatar_url || null
+          nickname: v.author?.nickname || v.author || null,
+          unique_id: v.author?.unique_id || v.unique_id || null,
+          avatar: v.author?.avatar || null
         },
         duration: v.duration || 0,
         thumbnail: v.cover || v.thumbnail || null,
-        video: isPhoto ? null : (v.play || v.play_url || null),
-        watermark: isPhoto ? null : (v.wmplay || v.watermark || null),
+        video: isPhoto ? null : (v.play || v.video || null),
+        watermark: isPhoto ? null : (v.wmplay || null),
         images: isPhoto ? images : [],
         audio: v.music || v.audio || null,
         stats: {
@@ -81,12 +90,10 @@ export default async function handler(req, res) {
     return send(200, {
       total: result.length,
       cursor: cursor + result.length,
-      has_more: combined.length >= count,
-      quota_remaining: client.lastQuota?.remaining ?? "unknown",
+      has_more: raw.length >= count,
       result
     });
   } catch (err) {
-    console.error(err);
     return send(502, {
       result: [],
       error: err?.message || String(err)

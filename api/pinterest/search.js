@@ -9,11 +9,26 @@ async function getCookies() {
   return res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 }
 
-async function search(q, count) {
-  const sourceUrl = "/search/pins/?q=" + encodeURIComponent(q) + "&rs=typed";
+// Video dari pencarian biasanya berupa HLS; cari versi MP4-nya kalau ada
+async function findMp4(url) {
+  if (!url.includes("/hls/")) return null;
+  for (const q of ["720p", "expMp4"]) {
+    const candidate = url.replace("/hls/", `/${q}/`).replace(/(_[a-z0-9]+)?\.m3u8$/i, ".mp4");
+    try {
+      const r = await fetch(candidate, { method: "HEAD", headers: { "user-agent": UA }, signal: AbortSignal.timeout(5000) });
+      if (r.ok) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+async function search(q, count, onlyVideo) {
+  const scope = onlyVideo ? "videos" : "pins";
+  const rs = onlyVideo ? "content_type_filter" : "typed";
+  const sourceUrl = `/search/${scope}/?q=${encodeURIComponent(q)}&rs=${rs}${onlyVideo ? "&filter_location=1" : ""}`;
   const data = JSON.stringify({
     options: {
-      query: q, scope: "pins", rs: "typed", source_url: sourceUrl,
+      query: q, scope, rs, source_url: sourceUrl,
       page_size: count, redux_normalize_feed: true, appliedProductFilters: "---"
     },
     context: {}
@@ -28,8 +43,8 @@ async function search(q, count) {
       "x-requested-with": "XMLHttpRequest",
       "x-app-version": "8048c97",
       "x-pinterest-appstate": "active",
-      "x-pinterest-source-url": "/",
-      "x-pinterest-pws-handler": "www/index.js",
+      "x-pinterest-source-url": onlyVideo ? sourceUrl : "/",
+      "x-pinterest-pws-handler": onlyVideo ? "www/search/[scope].js" : "www/index.js",
       "cookie": await getCookies()
     },
     signal: AbortSignal.timeout(20000)
@@ -38,23 +53,27 @@ async function search(q, count) {
   const pins = json?.resource_response?.data?.results;
   if (!res.ok || !Array.isArray(pins)) throw new Error(`Pinterest HTTP ${res.status}`);
 
-  return pins.filter((p) => p?.id && p.images).slice(0, count).map((p) => {
+  const picked = pins.filter((p) => p?.id && p.images && (!onlyVideo || p.videos?.video_list)).slice(0, count);
+  return Promise.all(picked.map(async (p) => {
     const videos = Object.values(p.videos?.video_list || {});
-    const mp4 = videos.find((v) => /\.mp4($|\?)/i.test(v.url));
+    const mp4 = videos.find((v) => /\.mp4($|\?)/i.test(v.url))?.url;
+    const hls = videos.find((v) => v.url?.includes(".m3u8"))?.url || null;
     return {
       id: p.id,
       type: videos.length ? "video" : "photo",
       title: p.grid_title || p.title || "",
       description: (p.description || "").trim(),
       image: p.images.orig?.url || null,
-      video: mp4?.url || videos[0]?.url || null,
+      video: mp4 || (hls ? await findMp4(hls) : null),
+      hls,
+      duration: p.videos?.duration ? Math.round(p.videos.duration / 1000) : null,
       // Masukkan url ini ke /pinterest/download
       url: `https://www.pinterest.com/pin/${p.id}/`,
       author: p.pinner?.full_name || p.pinner?.username || null,
       likes: p.reaction_counts?.["1"] || 0,
       createdAt: p.created_at || null
     };
-  });
+  }));
 }
 
 export default async function handler(req, res) {
@@ -65,10 +84,12 @@ export default async function handler(req, res) {
   const send = (code, body) =>
     res.status(code).json({ status: code === 200, creator: "Alpay API", code, input: q, ...body });
 
+  const onlyVideo = req.query.type === "video";
+
   if (!q) return send(400, { result: [], error: "Parameter q wajib diisi: /pinterest/search?q=..." });
 
   try {
-    const result = await search(q, count);
+    const result = await search(q, count, onlyVideo);
     return send(200, { total: result.length, result });
   } catch (err) {
     console.error(err);

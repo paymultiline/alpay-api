@@ -1,102 +1,65 @@
-const TIKSAVE_URL = process.env.TIKSAVE_API_URL || "";
-const TIKSAVE_KEY = process.env.TIKSAVE_API_KEY || "";
+const BASE = "https://www.tikwm.com";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0";
+
+const abs = (u) => (u ? new URL(u, BASE).href : null);
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Cache-Control", "no-store");
 
   const q = String(req.query.q || "").trim().slice(0, 100);
-  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 20, 1), 30);
+  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 12, 1), 30);
   const cursor = Math.max(parseInt(req.query.cursor, 10) || 0, 0);
-
   const send = (code, body) =>
-    res.status(code).json({
-      status: code === 200,
-      creator: "Alpay API",
-      code,
-      input: q,
-      ...body
-    });
+    res.status(code).json({ status: code === 200, creator: "Alpay API", code, input: q, ...body });
 
-  if (!q) {
-    return send(400, {
-      result: [],
-      error: "Parameter q wajib diisi: /tiktok/search?q=..."
-    });
-  }
-
-  if (!TIKSAVE_URL) {
-    return send(500, {
-      result: [],
-      error: "TIKSAVE_API_URL belum di-set di Fly.io secrets"
-    });
-  }
+  if (!q) return send(400, { result: [], error: "Parameter q wajib diisi: /tiktok/search?q=..." });
 
   try {
-    const url = new URL(TIKSAVE_URL);
-    url.searchParams.set("q", q);
-    url.searchParams.set("count", String(count));
-    url.searchParams.set("cursor", String(cursor));
-
-    const headers = { Accept: "application/json" };
-    if (TIKSAVE_KEY) headers["Authorization"] = `Bearer ${TIKSAVE_KEY}`;
-
-    const response = await fetch(url, {
-      headers,
+    const response = await fetch(`${BASE}/api/feed/search`, {
+      method: "POST",
+      headers: {
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "User-Agent": UA,
+        "X-Requested-With": "XMLHttpRequest",
+        "Origin": BASE,
+        "Referer": BASE + "/"
+      },
+      body: new URLSearchParams({ keywords: q, count: String(count), cursor: String(cursor), web: "1", hd: "1" }),
       signal: AbortSignal.timeout(20000)
     });
-
     const json = await response.json().catch(() => null);
-
-    if (!response.ok || !json) {
-      return send(502, {
-        result: [],
-        error: json?.error || json?.message || `HTTP ${response.status}`
-      });
+    if (!response.ok || json?.code !== 0) {
+      return send(502, { result: [], error: json?.msg || `tikwm HTTP ${response.status}` });
     }
 
-    const raw = Array.isArray(json)
-      ? json
-      : json.data || json.result || json.videos || [];
-
-    const result = raw.slice(0, count).map((v) => {
-      const images = Array.isArray(v.images) ? v.images.filter(Boolean) : [];
-      const isPhoto = images.length > 0;
-
-      return {
-        id: v.id || v.video_id || null,
-        type: isPhoto ? "photo" : "video",
-        title: v.title || v.desc || "",
-        author: {
-          nickname: v.author?.nickname || v.author || null,
-          unique_id: v.author?.unique_id || v.unique_id || null,
-          avatar: v.author?.avatar || null
-        },
-        duration: v.duration || 0,
-        thumbnail: v.cover || v.thumbnail || null,
-        video: isPhoto ? null : (v.play || v.video || null),
-        watermark: isPhoto ? null : (v.wmplay || null),
-        images: isPhoto ? images : [],
-        audio: v.music || v.audio || null,
-        stats: {
-          views: v.play_count ?? v.views ?? 0,
-          likes: v.digg_count ?? v.likes ?? 0,
-          comments: v.comment_count ?? v.comments ?? 0,
-          shares: v.share_count ?? v.shares ?? 0
-        }
-      };
-    });
+    const result = (json.data?.videos || []).map((v) => ({
+      id: v.video_id || v.id || null,
+      title: v.title || "",
+      author: v.author?.nickname || v.author?.unique_id || null,
+      duration: v.duration || 0,
+      thumbnail: abs(v.cover),
+      video: abs(v.play),
+      watermark: abs(v.wmplay),
+      audio: abs(v.music),
+      stats: {
+        views: v.play_count || 0,
+        likes: v.digg_count || 0,
+        comments: v.comment_count || 0,
+        shares: v.share_count || 0,
+        downloads: v.download_count || 0
+      }
+    }));
 
     return send(200, {
       total: result.length,
-      cursor: cursor + result.length,
-      has_more: raw.length >= count,
+      cursor: json.data?.cursor ?? null,
+      has_more: Boolean(json.data?.hasMore),
       result
     });
   } catch (err) {
-    return send(502, {
-      result: [],
-      error: err?.message || String(err)
-    });
+    console.error(err);
+    return send(502, { result: [], error: err?.message || String(err) });
   }
 }

@@ -11,10 +11,12 @@ import threads from "./api/threads/download.js";
 import mediafire from "./api/mediafire/download.js";
 import snackvideo from "./api/snackvideo/download.js";
 import soundcloud from "./api/soundcloud/download.js";
+import tiktokSearch from "./api/tiktok/search.js";
 
 const routes = {
   "/youtube/download": youtube,
   "/tiktok/download": tiktok,
+  "/tiktok/search": tiktokSearch,
   "/instagram/download": instagram,
   "/pinterest/download": pinterest,
   "/spotify/download": spotify,

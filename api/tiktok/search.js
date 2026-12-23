@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   const q = String(req.query.q || "").trim().slice(0, 100);
-  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 12, 1), 30);
+  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 20, 1), 30);
   const cursor = Math.max(parseInt(req.query.cursor, 10) || 0, 0);
   const send = (code, body) =>
     res.status(code).json({ status: code === 200, creator: "Alpay API", code, input: q, ...body });
@@ -26,31 +26,51 @@ export default async function handler(req, res) {
         "Origin": BASE,
         "Referer": BASE + "/"
       },
-      body: new URLSearchParams({ keywords: q, count: String(count), cursor: String(cursor), web: "1", hd: "1" }),
+      body: new URLSearchParams({
+        keywords: q,
+        count: String(count),
+        cursor: String(cursor),
+        web: "1",
+        hd: "1"
+      }),
       signal: AbortSignal.timeout(20000)
     });
+
     const json = await response.json().catch(() => null);
     if (!response.ok || json?.code !== 0) {
       return send(502, { result: [], error: json?.msg || `tikwm HTTP ${response.status}` });
     }
 
-    const result = (json.data?.videos || []).map((v) => ({
-      id: v.video_id || v.id || null,
-      title: v.title || "",
-      author: v.author?.nickname || v.author?.unique_id || null,
-      duration: v.duration || 0,
-      thumbnail: abs(v.cover),
-      video: abs(v.play),
-      watermark: abs(v.wmplay),
-      audio: abs(v.music),
-      stats: {
-        views: v.play_count || 0,
-        likes: v.digg_count || 0,
-        comments: v.comment_count || 0,
-        shares: v.share_count || 0,
-        downloads: v.download_count || 0
-      }
-    }));
+    const result = (json.data?.videos || []).map((v) => {
+      const images = Array.isArray(v.images) ? v.images.map(abs).filter(Boolean) : null;
+      const isPhoto = Boolean(images && images.length);
+
+      return {
+        id: v.video_id || v.id || null,
+        type: isPhoto ? "photo" : "video",
+        title: v.title || "",
+        author: {
+          nickname: v.author?.nickname || null,
+          unique_id: v.author?.unique_id || null,
+          avatar: abs(v.author?.avatar)
+        },
+        duration: v.duration || 0,
+        thumbnail: abs(v.cover || v.origin_cover),
+        // video post
+        video: isPhoto ? null : abs(v.play),
+        watermark: isPhoto ? null : abs(v.wmplay),
+        // photo post (slideshow)
+        images: images || [],
+        audio: abs(v.music),
+        stats: {
+          views: v.play_count || 0,
+          likes: v.digg_count || 0,
+          comments: v.comment_count || 0,
+          shares: v.share_count || 0,
+          downloads: v.download_count || 0
+        }
+      };
+    });
 
     return send(200, {
       total: result.length,

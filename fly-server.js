@@ -13,6 +13,7 @@ import mediafire from "./api/mediafire/download.js";
 import snackvideo from "./api/snackvideo/download.js";
 import soundcloud from "./api/soundcloud/download.js";
 
+
 const routes = {
   "/youtube/download": youtube,
   "/tiktok/download": tiktok,
@@ -30,6 +31,7 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
+  // Alamat aneh (mis. "//") tidak boleh mematikan server
   let u;
   try {
     u = new URL("http://localhost" + req.url);
@@ -38,6 +40,7 @@ const server = http.createServer(async (req, res) => {
     return res.end("Permintaan tidak valid");
   }
 
+  // Samakan bentuk req/res dengan function Vercel
   req.query = Object.fromEntries(u.searchParams);
   res.status = (code) => { res.statusCode = code; return res; };
   res.json = (body) => {
@@ -45,44 +48,18 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(body));
   };
 
-  // Health check (sering dipakai Fly.io untuk liveness)
-  if (u.pathname === "/health") {
-    return res.status(200).json({ status: true, uptime: process.uptime() });
-  }
-
-  // Root: tampilkan daftar endpoint
   if (u.pathname === "/") {
-    return res.status(200).json({
-      status: true,
-      message: "Alpay API jalan",
-      endpoints: Object.keys(routes)
-    });
+    return res.status(200).json({ status: true, creator: "Alpay API", endpoints: Object.keys(routes) });
   }
-
   const handler = routes[u.pathname];
-  if (!handler) {
-    return res.status(404).json({
-      status: false,
-      code: 404,
-      error: "Endpoint tidak ditemukan"
-    });
-  }
+  if (!handler) return res.status(404).json({ status: false, code: 404, error: "Endpoint tidak ditemukan" });
 
   try {
     await handler(req, res);
   } catch (err) {
     console.error(err);
-    if (!res.headersSent) {
-      res.status(500).json({
-        status: false,
-        code: 500,
-        error: "Kesalahan server"
-      });
-    }
+    if (!res.headersSent) res.status(500).json({ status: false, code: 500, error: "Kesalahan server" });
   }
 });
 
-const PORT = process.env.PORT || 8080;
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Alpay API jalan di port ${PORT}`);
-});
+server.listen(process.env.PORT || 8080, "0.0.0.0", () => console.log("Alpay API jalan"));

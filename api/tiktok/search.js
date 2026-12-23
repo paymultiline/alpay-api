@@ -1,16 +1,20 @@
-import { ProxyAgent } from "undici";
-
 const BASE = "https://www.tikwm.com";
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
 
 const abs = (u) => (u ? new URL(u, BASE).href : null);
 
-// Proxy opsional lewat env PROXY_URL (mis. http://user:pass@host:port)
-const dispatcher = process.env.PROXY_URL
-  ? new ProxyAgent(process.env.PROXY_URL)
-  : undefined;
+// Proxy opsional: hanya dimuat kalau PROXY_URL di-set
+let dispatcher;
+if (process.env.PROXY_URL) {
+  try {
+    const { ProxyAgent } = await import("undici");
+    dispatcher = new ProxyAgent(process.env.PROXY_URL);
+  } catch (e) {
+    console.warn("ProxyAgent gagal dimuat, lanjut tanpa proxy:", e.message);
+  }
+}
 
-// Header browser lengkap biar lolos Cloudflare
 const BROWSER_HEADERS = {
   "Accept": "application/json, text/javascript, */*; q=0.01",
   "Accept-Language": "en-US,en;q=0.9",
@@ -22,10 +26,9 @@ const BROWSER_HEADERS = {
   "X-Requested-With": "XMLHttpRequest",
   "Origin": BASE,
   "Referer": BASE + "/",
-  ...(process.env.TIKWM_COOKIE ? { "Cookie": process.env.TIKWM_COOKIE } : {})
+  ...(process.env.TIKWM_COOKIE ? { Cookie: process.env.TIKWM_COOKIE } : {})
 };
 
-// Mapping 1 item tikwm -> format Alpay API
 function mapItem(v) {
   const images = Array.isArray(v.images) ? v.images.map(abs).filter(Boolean) : [];
   const isPhoto = images.length > 0;
@@ -73,11 +76,14 @@ export default async function handler(req, res) {
     });
 
   if (!q) {
-    return send(400, { result: [], error: "Parameter q wajib diisi: /tiktok/search?q=..." });
+    return send(400, {
+      result: [],
+      error: "Parameter q wajib diisi: /tiktok/search?q=..."
+    });
   }
 
   try {
-    const response = await fetch(`${BASE}/api/feed/search`, {
+    const opts = {
       method: "POST",
       headers: BROWSER_HEADERS,
       body: new URLSearchParams({
@@ -87,10 +93,11 @@ export default async function handler(req, res) {
         web: "1",
         hd: "1"
       }),
-      dispatcher,
       signal: AbortSignal.timeout(20000)
-    });
+    };
+    if (dispatcher) opts.dispatcher = dispatcher;
 
+    const response = await fetch(`${BASE}/api/feed/search`, opts);
     const json = await response.json().catch(() => null);
 
     if (!response.ok || json?.code !== 0) {
@@ -115,6 +122,9 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error(err);
-    return send(502, { result: [], error: err?.message || String(err) });
+    return send(502, {
+      result: [],
+      error: err?.message || String(err)
+    });
   }
 }

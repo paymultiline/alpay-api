@@ -16,19 +16,26 @@ export default async function handler(req, res) {
   if (!q) return send(400, { result: [], error: "Parameter q wajib diisi: /tiktok/search?q=..." });
 
   try {
-    const response = await fetch(`${BASE}/api/feed/search`, {
-      method: "POST",
-      headers: {
-        "Accept": "application/json, text/javascript, */*; q=0.01",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "User-Agent": UA,
-        "X-Requested-With": "XMLHttpRequest",
-        "Origin": BASE,
-        "Referer": BASE + "/"
-      },
-      body: new URLSearchParams({ keywords: q, count: String(count), cursor: String(cursor), web: "1", hd: "1" }),
-      signal: AbortSignal.timeout(20000)
-    });
+    const params = new URLSearchParams({ keywords: q, count: String(count), cursor: String(cursor), web: "1", hd: "1" });
+    const mobile = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.86 Mobile Safari/537.36";
+    // Dua cara permintaan: kalau yang pertama ditolak (403), coba yang kedua
+    const attempts = [
+      () => fetch(`${BASE}/api/feed/search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": mobile },
+        body: params,
+        signal: AbortSignal.timeout(20000)
+      }),
+      () => fetch(`${BASE}/api/feed/search?${params}`, {
+        headers: { "Accept": "application/json", "User-Agent": UA, "Referer": BASE + "/" },
+        signal: AbortSignal.timeout(20000)
+      })
+    ];
+    let response;
+    for (const attempt of attempts) {
+      response = await attempt();
+      if (response.status !== 403) break;
+    }
     const json = await response.json().catch(() => null);
     if (!response.ok || json?.code !== 0) {
       return send(502, { result: [], error: json?.msg || `tikwm HTTP ${response.status}` });

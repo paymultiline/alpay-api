@@ -10,7 +10,5 @@
   "scripts": {
     "start": "node fly-server.js"
   },
-  "dependencies": {
-    "tiksave-api": "^1.0.0"
-  }
+  "dependencies": {}
 }

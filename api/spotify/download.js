@@ -1,5 +1,4 @@
-// Diadaptasi dari "SpotiDown Downloader" oleh Rin imup
-// https://whatsapp.com/channel/0029Vb8SClgHQbRwhvyMDo0m
+
 const BASE = "https://spotidown.app";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
@@ -37,7 +36,7 @@ function createSession() {
       method: fields ? "POST" : "GET",
       headers,
       body,
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(30000)
     });
     for (const raw of res.headers.getSetCookie()) {
       const pair = raw.split(";")[0];
@@ -149,6 +148,6 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error(err);
-    return fail(typeof err?.code === "number" ? err.code : 502, err?.message || String(err));
+    return fail(err?.code >= 400 && err.code <= 599 ? err.code : 502, err?.message || String(err));
   }
 }
